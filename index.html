@@ -1,0 +1,262 @@
+  <style>
+    body {
+      font-family: 'Segoe UI', Arial, Helvetica, sans-serif;
+      margin: 0;
+      background: #f7f9fa;
+      color: #222;
+    }
+    .container {
+      max-width: 700px;
+      margin: 32px auto;
+      background: #fff;
+      border-radius: 12px;
+      box-shadow: 0 2px 12px #0001;
+      padding: 32px 28px 24px 28px;
+      transition: box-shadow 0.2s;
+    }
+    h2 {
+      margin-top: 0;
+      color: #1a73e8;
+      font-weight: 600;
+    }
+    .row {
+      margin: 18px 0 10px 0;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    label {
+      font-weight: 500;
+    }
+    textarea {
+      width: 100%;
+      height: 180px;
+      margin-top: 8px;
+      font-family: 'Fira Mono', 'Consolas', monospace;
+      font-size: 15px;
+      border-radius: 6px;
+      border: 1px solid #cfd8dc;
+      padding: 10px;
+      background: #f9fbfc;
+      resize: vertical;
+      transition: border 0.2s;
+    }
+    textarea:focus {
+      border: 1.5px solid #1a73e8;
+      outline: none;
+    }
+    button {
+      padding: 10px 18px;
+      background: #1a73e8;
+      color: #fff;
+      border: none;
+      border-radius: 5px;
+      font-size: 15px;
+      cursor: pointer;
+      transition: background 0.2s, box-shadow 0.2s;
+      box-shadow: 0 1px 4px #0002;
+      min-width: 180px;
+      position: relative;
+    }
+    button:active {
+      background: #0d47a1;
+    }
+    button:disabled {
+      background: #b0bec5;
+      cursor: not-allowed;
+    }
+    .spinner {
+      display: inline-block;
+      width: 18px;
+      height: 18px;
+      border: 3px solid #fff;
+      border-top: 3px solid #1a73e8;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      vertical-align: middle;
+      margin-left: 8px;
+    }
+    @keyframes spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+    .preview {
+      margin-top: 18px;
+      background: #f1f3f4;
+      border-radius: 6px;
+      padding: 12px;
+      font-family: 'Fira Mono', 'Consolas', monospace;
+      font-size: 14px;
+      max-height: 220px;
+      overflow: auto;
+      white-space: pre;
+      border: 1px solid #e0e0e0;
+      transition: box-shadow 0.2s;
+      box-shadow: 0 1px 4px #0001;
+    }
+    .preview.updated {
+      background: #e3f2fd;
+      transition: background 0.5s;
+    }
+    .instructions {
+      background: #e3f0fc;
+      border-left: 4px solid #1a73e8;
+      padding: 12px 16px;
+      border-radius: 6px;
+      margin-bottom: 18px;
+      font-size: 15px;
+    }
+    @media (max-width: 600px) {
+      .container {
+        padding: 12px 2vw 12px 2vw;
+      }
+      button {
+        min-width: 120px;
+        font-size: 14px;
+      }
+      .preview {
+        font-size: 12px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h2>Delimiter Converter (!, |) → CSV</h2>
+    <div class="instructions">
+      <b>Instructions:</b> Upload a <b>!</b>-delimited text file or paste your data below.<br>
+      Fields inside a column (like names or addresses) separated by <b>|</b> will be kept as a single CSV field.<br>
+      <b>Preview</b> the CSV before downloading.
+    </div>
+    <!-- Sample input removed as requested -->
+    <div class="row">
+      <input id="file" type="file" accept=".txt,text/plain" />
+      <button id="convert">Convert & Download CSV</button>
+    </div>
+    <div class="row">
+      <label for="paste">Or paste text here:</label>
+    </div>
+    <textarea id="paste" placeholder="Paste your text here (first line should be header)"></textarea>
+    <div class="row">
+      <label>CSV Preview:</label>
+    </div>
+    <div class="preview" id="preview"></div>
+  </div>
+  <script>
+    const fileInput = document.getElementById('file');
+    const paste = document.getElementById('paste');
+    const btn = document.getElementById('convert');
+    const preview = document.getElementById('preview');
+
+    // escape & quote a CSV field
+    function csvField(s){
+      if (s === null || s === undefined) return '""';
+      const str = String(s);
+      // double quotes inside field must be doubled per CSV rules
+      return '"' + str.replace(/"/g, '""') + '"';
+    }
+
+    // Split a line by !, but keep |-delimited subfields as a single field
+    function splitBang(line) {
+      // Split only on !, do not split on |
+      // This is a simple split, as | is inside the field, not a delimiter for columns
+      return line.split('!');
+    }
+
+    // Improved main conversion loop for clarity and robustness
+    function textToCsv(text){
+      // normalize CRLF and trim only trailing newlines
+      const lines = text.replace(/\r\n/g,'\n').replace(/\r/g,'\n').split('\n').filter((_,i)=>!(i===0 && text.trim()===''));
+      if(lines.length === 0) return '';
+
+      // split header and rows
+      const headerLine = lines[0];
+      const rows = lines.slice(1);
+
+      // header columns (keep as-is but quoted)
+      const headers = splitBang(headerLine).map(csvField).join(',');
+      const csvRows = [];
+      for (const line of rows) {
+        if (line.trim().length === 0) continue;
+        const fields = splitBang(line).map(csvField);
+        csvRows.push(fields.join(','));
+      }
+      return [headers, ...csvRows].join('\n');
+    }
+
+    function download(filename, content){
+      const blob = new Blob([content], {type: 'text/csv;charset=utf-8;'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    // Show preview as user types or uploads
+    function updatePreview(text) {
+      const csv = textToCsv(text.trim());
+      preview.textContent = csv ? csv.split('\n').slice(0, 10).join('\n') + (csv.split('\n').length > 10 ? '\n... (truncated)' : '') : '';
+      preview.classList.add('updated');
+      setTimeout(() => preview.classList.remove('updated'), 400);
+      // Auto-scroll to top on update
+      preview.scrollTop = 0;
+    }
+
+    paste.addEventListener('input', () => {
+      updatePreview(paste.value);
+    });
+
+    fileInput.addEventListener('change', async () => {
+      if (fileInput.files && fileInput.files.length > 0) {
+        const f = fileInput.files[0];
+        const text = await f.text();
+        updatePreview(text);
+      }
+    });
+
+    // Show spinner on convert
+    function showSpinner(show) {
+      if (show) {
+        btn.disabled = true;
+        if (!btn.querySelector('.spinner')) {
+          const sp = document.createElement('span');
+          sp.className = 'spinner';
+          btn.appendChild(sp);
+        }
+      } else {
+        btn.disabled = false;
+        const sp = btn.querySelector('.spinner');
+        if (sp) sp.remove();
+      }
+    }
+
+    btn.addEventListener('click', async () => {
+      showSpinner(true);
+      try {
+        // priority: uploaded file, else textarea
+        let text = '';
+        if (fileInput.files && fileInput.files.length > 0) {
+          const f = fileInput.files[0];
+          text = await f.text();
+        } else {
+          text = paste.value;
+        }
+        text = text.trim();
+        if (!text) { alert('Paste some text or upload a .txt file'); return; }
+        const csv = textToCsv(text);
+        if (!csv) { alert('No CSV content produced. Check input format.'); return; }
+        download('output.csv', csv);
+      } finally {
+        showSpinner(false);
+      }
+    });
+    // Initial preview
+    updatePreview(paste.value);
+  </script>
+</body>
+</html>
